@@ -51,45 +51,144 @@ class BattlePoseGame extends MultiplayerGame {
     }
 
     async start() {
-        this.currentRound = 0;
-        this.nextRound();
+        // Initialiser l'état du jeu dans Firebase (seulement l'hôte)
+        if (gameState.isHost) {
+            const gameStateRef = window.dbRef(
+                window.db,
+                `rooms/${gameState.roomCode}/gameState`
+            );
+            await window.dbSet(gameStateRef, {
+                currentRound: 0,
+                currentPoseIndex: 0,
+                timer: this.roundDuration,
+                maxRounds: this.maxRounds,
+                isActive: false
+            });
+
+            // Démarrer le premier round
+            setTimeout(() => this.nextRound(), 1000);
+        }
+
+        // Tous les joueurs écoutent l'état du jeu
+        this.listenToGameState();
+    }
+
+    listenToGameState() {
+        const gameStateRef = window.dbRef(
+            window.db,
+            `rooms/${gameState.roomCode}/gameState`
+        );
+
+        let lastRound = 0;
+
+        window.dbOnValue(gameStateRef, (snapshot) => {
+            const state = snapshot.val();
+            if (!state) return;
+
+            // Détection d'un nouveau round
+            if (state.currentRound !== lastRound) {
+                lastRound = state.currentRound;
+                this.poseValidated = false;
+            }
+
+            this.currentRound = state.currentRound;
+            this.timer = state.timer;
+
+            // Mise à jour de l'affichage
+            document.getElementById('roundDisplay').textContent = `Round ${this.currentRound}/${this.maxRounds}`;
+            document.getElementById('timerDisplay').textContent = this.timer;
+
+            // Mise à jour de la pose actuelle
+            if (state.currentPoseIndex !== undefined) {
+                this.currentPose = this.poses[state.currentPoseIndex];
+
+                // Afficher la nouvelle pose si le round vient de changer
+                if (state.isActive && !this.poseValidated) {
+                    const display = document.getElementById('challengeDisplay');
+                    display.textContent = this.currentPose.name;
+                    display.style.background = 'rgba(102, 126, 234, 0.95)';
+                    display.classList.add('show');
+
+                    setTimeout(() => display.classList.remove('show'), 2000);
+                }
+            }
+
+            // Vérifier si le jeu est terminé
+            if (this.currentRound > this.maxRounds) {
+                this.end();
+            }
+        });
     }
 
     nextRound() {
+        if (!gameState.isHost) return; // Seul l'hôte gère les rounds
+
         this.currentRound++;
         this.poseValidated = false;
-        
+
         if (this.currentRound > this.maxRounds) {
             this.end();
             return;
         }
 
-        // Mise à jour du round
-        document.getElementById('roundDisplay').textContent = `Round ${this.currentRound}/${this.maxRounds}`;
+        // Réinitialiser la validation pour tous les joueurs
+        const playersRef = window.dbRef(
+            window.db,
+            `rooms/${gameState.roomCode}/players`
+        );
+        window.dbOnValue(playersRef, (snapshot) => {
+            const players = snapshot.val();
+            if (!players) return;
 
-        // Pose aléatoire
-        this.currentPose = this.poses[Math.floor(Math.random() * this.poses.length)];
-        
-        // Affichage
-        const display = document.getElementById('challengeDisplay');
-        display.textContent = this.currentPose.name;
-        display.classList.add('show');
-        
-        setTimeout(() => display.classList.remove('show'), 2000);
+            Object.keys(players).forEach(playerId => {
+                const playerRef = window.dbRef(
+                    window.db,
+                    `rooms/${gameState.roomCode}/players/${playerId}`
+                );
+                window.dbUpdate(playerRef, { roundValidated: false });
+            });
+        }, { onlyOnce: true });
+
+        // Choisir une pose aléatoire
+        const poseIndex = Math.floor(Math.random() * this.poses.length);
+
+        // Mettre à jour l'état du jeu dans Firebase
+        const gameStateRef = window.dbRef(
+            window.db,
+            `rooms/${gameState.roomCode}/gameState`
+        );
+        window.dbUpdate(gameStateRef, {
+            currentRound: this.currentRound,
+            currentPoseIndex: poseIndex,
+            timer: this.roundDuration,
+            isActive: true
+        });
 
         // Démarrer le timer
-        this.timer = this.roundDuration;
         this.updateTimer();
     }
 
     updateTimer() {
-        document.getElementById('timerDisplay').textContent = this.timer;
-        
+        if (!gameState.isHost) return; // Seul l'hôte gère le timer
+
         if (this.timer > 0) {
             this.timer--;
+
+            const gameStateRef = window.dbRef(
+                window.db,
+                `rooms/${gameState.roomCode}/gameState`
+            );
+            window.dbUpdate(gameStateRef, { timer: this.timer });
+
             setTimeout(() => this.updateTimer(), 1000);
         } else {
             // Round terminé, prochain round
+            const gameStateRef = window.dbRef(
+                window.db,
+                `rooms/${gameState.roomCode}/gameState`
+            );
+            window.dbUpdate(gameStateRef, { isActive: false });
+
             setTimeout(() => this.nextRound(), 500);
         }
     }
@@ -98,20 +197,27 @@ class BattlePoseGame extends MultiplayerGame {
         if (!this.currentPose || !poseData || this.poseValidated) return;
 
         const isCorrect = this.currentPose.check(poseData);
-        
+
         if (isCorrect) {
             this.poseValidated = true;
-            
+
+            // Marquer comme validé dans Firebase
+            const playerRef = window.dbRef(
+                window.db,
+                `rooms/${gameState.roomCode}/players/${gameState.playerId}`
+            );
+            window.dbUpdate(playerRef, { roundValidated: true });
+
             // Calcul des points : plus c'est rapide, plus on gagne
             const points = this.timer * 2;
             this.addPoints(points);
-            
+
             // Feedback visuel
             const display = document.getElementById('challengeDisplay');
             display.textContent = `✓ VALIDÉ ! +${points} pts`;
             display.style.background = 'rgba(40, 167, 69, 0.95)';
             display.classList.add('show');
-            
+
             setTimeout(() => {
                 display.classList.remove('show');
                 display.style.background = 'rgba(102, 126, 234, 0.95)';
@@ -318,10 +424,10 @@ async function joinRoom() {
     if (!gameState.playerName) return;
 
     const roomRef = window.dbRef(window.db, `rooms/${gameState.roomCode}`);
-    
+
     window.dbOnValue(roomRef, async (snapshot) => {
         const room = snapshot.val();
-        
+
         if (!room) {
             alert('❌ Salle introuvable');
             return;
@@ -332,6 +438,15 @@ async function joinRoom() {
             return;
         }
 
+        // Récupérer le jeu de la salle
+        const gameName = room.game;
+        gameState.currentGame = availableGames.find(g => g.name === gameName);
+
+        if (!gameState.currentGame) {
+            alert('❌ Jeu non reconnu');
+            return;
+        }
+
         await addPlayer();
         showWaitingRoom();
     }, { onlyOnce: true });
@@ -339,13 +454,14 @@ async function joinRoom() {
 
 async function addPlayer() {
     const playerRef = window.dbRef(
-        window.db, 
+        window.db,
         `rooms/${gameState.roomCode}/players/${gameState.playerId}`
     );
-    
+
     await window.dbSet(playerRef, {
         name: gameState.playerName,
         score: 0,
+        roundValidated: false,
         joinedAt: Date.now()
     });
 }
