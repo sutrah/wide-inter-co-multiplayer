@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battle Pose - Multijoueur</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========== MENU PRINCIPAL ========== */
+        .game-menu {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .menu-card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        .menu-card h1 {
+            color: #667eea;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+
+        .game-list {
+            display: grid;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .game-item {
+            padding: 20px;
+            border: 3px solid #667eea;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: white;
+        }
+
+        .game-item:hover {
+            background: #667eea;
+            color: white;
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(102,126,234,0.3);
+        }
+
+        .game-item h3 {
+            font-size: 1.5em;
+            margin-bottom: 10px;
+        }
+
+        .room-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        .room-section h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .room-input {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .room-input input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            font-size: 1em;
+            text-transform: uppercase;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .room-input button, .create-room-btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+
+        .room-input button {
+            background: #667eea;
+        }
+
+        .room-input button:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+        }
+
+        .create-room-btn {
+            width: 100%;
+            background: #28a745;
+            padding: 15px;
+        }
+
+        .create-room-btn:hover {
+            background: #218838;
+        }
+
+        /* ========== CONTENEUR DE JEU ========== */
+        .game-container {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            flex-direction: column;
+            background: #1a1a2e;
+        }
+
+        .game-header {
+            background: #667eea;
+            padding: 15px 20px;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .game-header h2 {
+            margin: 0;
+            font-size: 1.5em;
+        }
+
+        .quit-btn {
+            padding: 8px 20px;
+            background: #dc3545;
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .quit-btn:hover {
+            background: #c82333;
+        }
+
+        .game-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ========== SALLE D'ATTENTE ========== */
+        .waiting-room {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            min-width: 400px;
+            max-width: 90%;
+            z-index: 100;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+
+        .waiting-room h3 {
+            color: #667eea;
+            font-size: 2em;
+            margin-bottom: 20px;
+        }
+
+        .room-code-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 30px;
+            border-radius: 15px;
+            margin: 20px 0;
+            box-shadow: 0 10px 30px rgba(102,126,234,0.3);
+        }
+
+        .room-code-display .label {
+            color: white;
+            font-size: 1em;
+            margin-bottom: 10px;
+            opacity: 0.9;
+        }
+
+        .room-code-display .code {
+            font-size: 3.5em;
+            font-weight: bold;
+            color: white;
+            letter-spacing: 15px;
+            margin: 20px 0;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .room-code-display .hint {
+            color: white;
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+
+        .waiting-players {
+            margin: 20px 0;
+        }
+
+        .waiting-player {
+            padding: 12px;
+            background: #e7f3ff;
+            margin: 8px 0;
+            border-radius: 8px;
+            color: #667eea;
+            font-weight: bold;
+            border-left: 4px solid #667eea;
+        }
+
+        .start-game-btn {
+            width: 100%;
+            padding: 15px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.3s;
+        }
+
+        .start-game-btn:hover:not(:disabled) {
+            background: #218838;
+            transform: translateY(-2px);
+        }
+
+        .start-game-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        /* ========== UI DE JEU ========== */
+        .score-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(40, 167, 69, 0.95);
+            padding: 20px 30px;
+            border-radius: 15px;
+            text-align: center;
+            color: white;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .score-display .label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        .score-display .value {
+            font-size: 3em;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        .challenge-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(102, 126, 234, 0.95);
+            padding: 40px 60px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+            font-size: 3em;
+            font-weight: bold;
+            display: none;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            animation: slideIn 0.5s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -60%);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+            }
+        }
+
+        .challenge-display.show {
+            display: block;
+        }
+
+        .timer-display {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(220, 53, 69, 0.95);
+            padding: 20px 50px;
+            border-radius: 50px;
+            color: white;
+            font-size: 3em;
+            font-weight: bold;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .round-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 15px 25px;
+            border-radius: 10px;
+            color: white;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        /* ========== RÉSULTATS ========== */
+        .result-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+            z-index: 200;
+        }
+
+        .result-overlay.show {
+            display: flex;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .result-overlay h2 {
+            font-size: 3em;
+            margin-bottom: 30px;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .leaderboard {
+            background: rgba(255,255,255,0.1);
+            padding: 30px;
+            border-radius: 20px;
+            min-width: 400px;
+            max-width: 90%;
+            backdrop-filter: blur(10px);
+        }
+
+        .leaderboard-item {
+            padding: 15px 20px;
+            margin: 10px 0;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.3em;
+            transition: all 0.3s;
+        }
+
+        .leaderboard-item:hover {
+            background: rgba(255,255,255,0.2);
+            transform: translateX(5px);
+        }
+
+        .leaderboard-item.first {
+            background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+            color: #000;
+            font-size: 1.6em;
+            box-shadow: 0 10px 30px rgba(255,215,0,0.5);
+        }
+
+        .leaderboard-item.second {
+            background: linear-gradient(135deg, #c0c0c0 0%, #e8e8e8 100%);
+            color: #000;
+        }
+
+        .leaderboard-item.third {
+            background: linear-gradient(135deg, #cd7f32 0%, #e8a87c 100%);
+            color: #fff;
+        }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 600px) {
+            .menu-card {
+                padding: 20px;
+            }
+
+            .waiting-room {
+                min-width: 90%;
+                padding: 20px;
+            }
+
+            .room-code-display .code {
+                font-size: 2.5em;
+                letter-spacing: 10px;
+            }
+
+            .challenge-display {
+                font-size: 2em;
+                padding: 30px 40px;
+            }
+
+            .leaderboard {
+                min-width: 90%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- ========== MENU PRINCIPAL ========== -->
+    <div class="game-menu" id="gameMenu">
+        <div class="menu-card">
+            <h1>🎮 Battle Pose</h1>
+            
+            <div class="game-list" id="gameList"></div>
+
+            <div class="room-section" id="roomSection" style="display:none;">
+                <h3>🚪 Rejoindre ou créer une partie</h3>
+                <div class="room-input">
+                    <input type="text" id="roomCodeInput" placeholder="CODE" maxlength="6">
+                    <button onclick="joinRoom()">Rejoindre</button>
+                </div>
+                <button class="create-room-btn" onclick="createRoom()">
+                    ➕ Créer une nouvelle salle
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== CONTENEUR DE JEU ========== -->
+    <div class="game-container" id="gameContainer">
+        <div class="game-header">
+            <h2 id="gameTitle">💪 Battle Pose</h2>
+            <button class="quit-btn" onclick="quitGame()">❌ Quitter</button>
+        </div>
+
+        <div class="game-content">
+            <!-- Salle d'attente -->
+            <div class="waiting-room" id="waitingRoom">
+                <h3>🚪 Salle d'attente</h3>
+                <div class="room-code-display">
+                    <div class="label">Code de la salle :</div>
+                    <div class="code" id="roomCodeDisplay">------</div>
+                    <div class="hint">Partagez ce code avec vos amis</div>
+                </div>
+                <div class="waiting-players" id="waitingPlayers"></div>
+                <button class="start-game-btn" id="startGameBtn" onclick="startGameSession()" disabled>
+                    En attente de joueurs... (min. 2)
+                </button>
+            </div>
+
+            <!-- Zone de jeu -->
+            <div style="position: relative; width: 100%; height: 100%;">
+                <video id="gameVideo" autoplay playsinline muted></video>
+                <canvas id="gameCanvas"></canvas>
+                
+                <div class="round-display" id="roundDisplay">Round 1/10</div>
+                <div class="score-display">
+                    <div class="label">Ton score</div>
+                    <div class="value" id="myScore">0</div>
+                </div>
+                <div class="challenge-display" id="challengeDisplay"></div>
+                <div class="timer-display" id="timerDisplay">5</div>
+            </div>
+
+            <!-- Résultats -->
+            <div class="result-overlay" id="resultOverlay">
+                <h2>🏆 Résultats finaux</h2>
+                <div class="leaderboard" id="leaderboard"></div>
+                <button class="start-game-btn" onclick="quitGame()" style="margin-top: 30px; max-width: 300px;">
+                    Retour au menu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getDatabase, ref, set, onValue, update, remove } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyADzWGDZShhLyx4yDI1NhK4raOZ2Edkp2M",
+            authDomain: "orange-ball-game.firebaseapp.com",
+            databaseURL: "https://orange-ball-game-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "orange-ball-game",
+            storageBucket: "orange-ball-game.firebasestorage.app",
+            messagingSenderId: "383190941184",
+            appId: "1:383190941184:web:db1c7858c33b2b160062e5"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        window.db = getDatabase(app);
+        window.dbRef = ref;
+        window.dbSet = set;
+        window.dbOnValue = onValue;
+        window.dbUpdate = update;
+        window.dbRemove = remove;
+        
+        console.log('✅ Firebase initialisé');
+    </script>
+
+    <!-- MediaPipe Pose -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+
+    <!-- Logique du jeu -->
+    <script src="game_architecture.js"></script>
+</body>
+</html>
